@@ -65,6 +65,25 @@ struct EnclosureTests: FeedKitTestable {
     #expect(item.enclosure?.attributes?.length == 24_986_239)
   }
 
+  @Test(arguments: ["", "   "])
+  func emptyEnclosureLengthIsNil(length: String) throws {
+    // Given
+    let xml = """
+    <rss version="2.0"><channel><item>
+      <enclosure url="https://example.com/audio.mp3" length="\(length)" type="audio/mpeg"/>
+    </item></channel></rss>
+    """
+
+    // When
+    let feed = try RSSFeed(string: xml)
+
+    // Then
+    let attributes = try #require(feed.channel?.items?.first?.enclosure?.attributes)
+    #expect(attributes.length == nil)
+    #expect(attributes.url == "https://example.com/audio.mp3")
+    #expect(attributes.type == "audio/mpeg")
+  }
+
   @Test
   func enclosureAttributeValuesAreTrimmed() throws {
     // Given

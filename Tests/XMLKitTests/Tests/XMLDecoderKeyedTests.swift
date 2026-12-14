@@ -73,6 +73,27 @@ struct XMLDecoderKeyedTests: XMLKitTestable {
     #expect(expected == actual)
   }
 
+  @Test
+  func emptyAttributes() throws {
+    let data: Data = .init(#"<root count="1" size="" active=" " label=""/>"#.utf8)
+    let element = try XMLDecoder().decode(XMLAttributesElement<Attributes>.self, from: data)
+    let attributes = try #require(element.attributes)
+    #expect(attributes.size == nil)
+    #expect(attributes.active == nil)
+    #expect(attributes.label == "")
+  }
+
+  @Test(arguments: [
+    #"<root count=""/>"#,
+    #"<root count="1" size="invalid"/>"#,
+    #"<root count="1" active="invalid"/>"#
+  ])
+  func invalidAttributesThrow(xml: String) {
+    #expect(throws: DecodingError.self) {
+      try XMLDecoder().decode(XMLAttributesElement<Attributes>.self, from: Data(xml.utf8))
+    }
+  }
+
   @Test(.disabled())
   func decodeKeyedNilProperties() throws {
     // Given
@@ -99,6 +120,13 @@ struct XMLDecoderKeyedTests: XMLKitTestable {
 }
 
 extension XMLDecoderKeyedTests {
+  struct Attributes: Codable, Hashable, Sendable {
+    let count: Int
+    let size: Double?
+    let active: Bool?
+    let label: String?
+  }
+
   struct Root: Decodable, Equatable {
     struct Keyed: Decodable, Equatable {
       var title: String?
