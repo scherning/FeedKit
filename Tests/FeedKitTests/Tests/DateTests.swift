@@ -304,27 +304,46 @@ struct DateTests {
 
   // MARK: - Documents
 
-  /// A date the library cannot read is a defect in the document, and the
-  /// reader hears about it rather than reading the feed with a silent hole in
-  /// it.
   @Test
-  func unreadableDateFailsTheDocument() {
+  func unreadableRSSDatesAreNil() throws {
     // Given
     let xml = """
-    <?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0">
       <channel>
         <title>Title</title>
         <link>https://example.com</link>
         <description>Description</description>
         <pubDate>hourly</pubDate>
+        <lastBuildDate>unknown</lastBuildDate>
+        <item><title>First</title><pubDate>yesterday</pubDate></item>
+        <item><title>Second</title><pubDate>Thu, 01 Jan 1970 00:00:00 GMT</pubDate></item>
       </channel>
     </rss>
     """
 
+    // When
+    let feed = try RSSFeed(string: xml)
+
     // Then
-    #expect(throws: (any Error).self) {
-      try RSSFeed(data: Data(xml.utf8))
+    let channel = try #require(feed.channel)
+    #expect(channel.pubDate == nil)
+    #expect(channel.lastBuildDate == nil)
+    let items = try #require(channel.items)
+    #expect(items.map(\.title) == ["First", "Second"])
+    #expect(items.first?.pubDate == nil)
+    #expect(items.last?.pubDate == Date(timeIntervalSince1970: 0))
+  }
+
+  @Test
+  func unreadableAtomDateStillThrows() {
+    let xml = """
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <updated>hourly</updated>
+    </feed>
+    """
+
+    #expect(throws: DecodingError.self) {
+      try AtomFeed(string: xml)
     }
   }
 
