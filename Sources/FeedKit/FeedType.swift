@@ -22,6 +22,9 @@
 // SOFTWARE.
 
 import Foundation
+#if canImport(FoundationXML)
+  import FoundationXML
+#endif
 
 /// Types of feed: RSS, RDF, Atom, and JSON.
 ///
@@ -33,15 +36,12 @@ import Foundation
 /// using `FeedType` can be helpful when you want to identify the feed type without
 /// parsing and decoding the entire feed.
 ///
-/// An `inspectionPrefixLength` constant limits the
-/// number of bytes inspected when determining the feed type. This helps improve
-/// performance by only inspecting a small portion of the data, which is usually
-/// sufficient for detecting the feed format. Payloads shorter than the limit are
-/// inspected in full.
+/// For XML, detection stops at the first start tag. Comments, processing
+/// instructions and the document type cannot override the root element.
 ///
 /// Example using `switch`:
 /// ```swift
-/// if let feed = FeedType(data: feedData) {
+/// if let feed = try? FeedType(data: feedData) {
 ///   switch feed {
 ///   case .rss:
 ///     print("RSS feed detected")
@@ -57,7 +57,7 @@ import Foundation
 ///
 /// Example using `if`:
 /// ```swift
-/// if let feed = FeedType(data: feedData) {
+/// if let feed = try? FeedType(data: feedData) {
 ///   if feed.isXML {
 ///     print("XML-based feed detected")
 ///   } else if feed.isJSON {
@@ -88,80 +88,57 @@ public extension FeedType {
   }
 }
 
-/// The number of bytes to inspect when determining the feed type.
-///
-/// Detection only needs to reach the document's root element, but feeds may
-/// carry a prolog (an XML declaration, stylesheet processing instructions, and
-/// comments) before it. 1024 bytes covers the prologs seen so far; a longer one
-/// still hides the root element, which is the known limit of a fixed-size peek.
-/// See https://github.com/nmdias/FeedKit/issues/261.
-private let inspectionPrefixLength = 1024
-
 // MARK: - FeedInitializable
 
 extension FeedType: FeedInitializable {
-  /// Initializes a `FeedType` based on the provided `Data` object.
-  ///
-  /// - Parameter data: A `Data` object representing a feed to be inspected.
-  /// - Returns: A `FeedType` if the data matches a known feed format, otherwise `nil`.
+  /// Detects a JSON object or the root element of an XML feed.
+  /// Throws `FeedError.unknownFeedFormat` for an unrecognized root.
   public init(data: Data) throws {
-    // Inspect at most the first `inspectionPrefixLength` bytes, or the whole
-    // payload when it is shorter. This helps improve performance while still
-    // providing enough data to reliably detect the feed format.
-    let string: String = .init(decoding: data.prefix(inspectionPrefixLength), as: UTF8.self)
+    // JSON Feed starts with an object, optionally after a UTF-8 BOM and whitespace.
+    let bytes = data.dropFirst(data.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0)
+    // JSONDecoder also accepts BOM-less UTF-16 and UTF-32. Ignore the zero
+    // bytes around their ASCII whitespace and opening brace.
+    let first = bytes.first { ![0x00, 0x20, 0x09, 0x0A, 0x0D].contains($0) }
+    if first == UInt8(ascii: "{") {
+      self = .json
+      return
+    }
 
-    // Determine the feed type
-    guard let feedType = FeedType.detectFeedType(from: string) else {
+    let detector: FeedRootDetector = .init()
+    let parser: XMLParser = .init(data: data)
+    parser.delegate = detector
+    // The delegate stops parsing at the root, so parse() can return false.
+    parser.parse()
+    guard let type = detector.type else {
       throw FeedError.unknownFeedFormat
     }
-    self = feedType
+    self = type
   }
 }
 
-// MARK: -
+// MARK: - FeedRootDetector
 
-public extension FeedType {
-  /// Detects the feed type from a given string.
-  ///
-  /// - Parameter string: A string representation of the feed to be inspected.
-  /// - Returns: A `FeedType` if the string matches a known feed format, otherwise `nil`.
-  private static func detectFeedType(from string: String) -> FeedType? {
-    // Define the set of characters considered dispositive (non-whitespace)
-    let dispositiveCharacters = CharacterSet.alphanumerics
-      .union(CharacterSet.punctuationCharacters)
-      .union(CharacterSet.symbols)
+private final class FeedRootDetector: NSObject, XMLParserDelegate {
+  private(set) var type: FeedType?
 
-    for scalar in string.unicodeScalars {
-      // Skip whitespace and non-essential characters (e.g., BOM markers)
-      if !dispositiveCharacters.contains(scalar) {
-        continue
-      }
-
-      let char: Character = .init(scalar)
-      switch char {
-      case "<":
-        return detectXMLFeedType(in: string)
-      case "{":
-        return .json
-      default:
-        return nil
-      }
+  func parser(
+    _ parser: XMLParser,
+    didStartElement elementName: String,
+    namespaceURI _: String?,
+    qualifiedName _: String?,
+    attributes _: [String: String]
+  ) {
+    // Match qualified names because the models expect specific prefixes.
+    switch elementName {
+    case "rss", "RSS":
+      type = .rss
+    case "rdf:RDF", "RDF":
+      type = .rdf
+    case "feed":
+      type = .atom
+    default:
+      break
     }
-    return nil
-  }
-
-  /// Detects XML-based feed types from a string.
-  ///
-  /// - Parameter string: A string representation of the feed to be inspected.
-  /// - Returns: A `FeedType` if the string matches a known XML feed format, otherwise `nil`.
-  private static func detectXMLFeedType(in string: String) -> FeedType? {
-    if string.contains("<rss") {
-      return .rss
-    } else if string.contains("<rdf") {
-      return .rdf
-    } else if string.contains("<feed") {
-      return .atom
-    }
-    return nil
+    parser.abortParsing()
   }
 }
