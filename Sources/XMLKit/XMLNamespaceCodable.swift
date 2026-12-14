@@ -77,6 +77,9 @@ import Foundation
 /// to their respective namespaces (`dc:` and `media:`) while maintaining their
 /// association within the keyed structure of `Document`.
 ///
+/// Use `decodeIfPresent` for optional namespaces. `contains(_:)` looks for
+/// an element with that name and cannot infer a namespace from its members.
+///
 /// The `XMLNamespaceCodable` protocol is optional and primarily intended for models where
 /// elements are grouped under specific namespaces. It is useful for extensive
 /// models that require clear separation and organization of elements based on

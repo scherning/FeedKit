@@ -54,20 +54,7 @@ class XMLKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainerProtocol 
     if key.stringValue == "@text", node.text?.isEmpty == false {
       return true
     }
-    if node.child(for: key.stringValue) != nil {
-      return true
-    }
-    // During discovery a namespace prefix is accepted for any key, which gives
-    // the decoder the chance to observe that a key such as `dc` holds a value.
-    // The authoritative pass only accepts it for keys observed to be namespace
-    // containers, so an element such as `<source:markdown>` is never mistaken
-    // for the RSS `<source>` element just because they share the prefix
-    // `source`.
-    if decoder.isDiscoveringNamespaceContainers {
-      return node.hasNamespace(for: key.stringValue)
-    }
-    return decoder.namespaceContainerKeys.contains(key.stringValue)
-      && node.hasNamespace(for: key.stringValue)
+    return node.child(for: key.stringValue) != nil
   }
 
   // MARK: -
@@ -159,12 +146,22 @@ class XMLKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainerProtocol 
 
   // MARK: - Type
 
+  func decodeIfPresent<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T? {
+    // Only the requested type tells us whether the key denotes a namespace.
+    // For example, <source:markdown> alone cannot supply an RSS <source>.
+    if type is XMLNamespaceCodable.Type {
+      guard node.hasNamespace(for: key.stringValue) else { return nil }
+    } else {
+      guard contains(key), try !decodeNil(forKey: key) else { return nil }
+    }
+    return try decode(type, forKey: key)
+  }
+
   func decode<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T {
     decoder.codingPath.append(key)
     defer { self.decoder.codingPath.removeLast() }
 
     if type is XMLNamespaceCodable.Type {
-      decoder.namespaceContainerKeys.insert(key.stringValue)
       return try decoder.decode(node: node, as: T.self)
     }
 
