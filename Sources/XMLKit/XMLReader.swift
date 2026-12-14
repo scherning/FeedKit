@@ -63,6 +63,7 @@ class XMLReader: NSObject {
     // returns a failure result with the existing error or an unknown error.
     guard
       parser.parse(),
+      !Task.isCancelled,
       error == nil,
       let root = stack.pop()
     else {
@@ -80,6 +81,9 @@ class XMLReader: NSObject {
   /// `map(_ string:)` may be called multiple times for the same element.
   /// - Parameter string: The character data found in the XML.
   func map(_ string: String) {
+    guard !abortIfCancelled() else {
+      return
+    }
     // Get the working element
     guard let element = stack.top(), !string.isEmpty else {
       return
@@ -88,6 +92,15 @@ class XMLReader: NSObject {
   }
 
   // MARK: Private
+
+  // Check in delegate callbacks so abortParsing() runs on the parsing thread.
+  private func abortIfCancelled() -> Bool {
+    guard Task.isCancelled else {
+      return false
+    }
+    parser.abortParsing()
+    return true
+  }
 
   /// Trims whitespace and newlines from an attribute value.
   ///
@@ -112,6 +125,9 @@ extension XMLReader: XMLParserDelegate {
     qualifiedName _: String?,
     attributes attributeDict: [String: String] = [:]
   ) {
+    guard !abortIfCancelled() else {
+      return
+    }
     // Determine prefix and namespace
     var prefix: String?
     if let prefixDelimiterIndex = elementName.firstIndex(of: ":") {
@@ -188,6 +204,9 @@ extension XMLReader: XMLParserDelegate {
     _ parser: XMLParser,
     foundCDATA CDATABlock: Data
   ) {
+    guard !abortIfCancelled() else {
+      return
+    }
     // Attempts to decode a CDATA block to an encoding, ordered by priority
     for encoding in XMLReader.encodings {
       if let string = String(data: CDATABlock, encoding: encoding) {
@@ -207,6 +226,9 @@ extension XMLReader: XMLParserDelegate {
     namespaceURI _: String?,
     qualifiedName _: String?
   ) {
+    guard !abortIfCancelled() else {
+      return
+    }
     guard let node = stack.top() else {
       return
     }

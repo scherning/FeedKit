@@ -34,11 +34,15 @@ public class XMLDecoder {
   /// The strategy for decoding `Date` values from XML nodes.
   public var dateDecodingStrategy: XMLDateDecodingStrategy = .deferredToDate
 
+  /// Decodes an XML document, throwing `CancellationError` if the task is cancelled.
   public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    try Task.checkCancellation()
     let reader: XMLReader = .init(data: data)
-    let result = try reader.read().get()
+    let result = reader.read()
+    // Report cancellation before propagating a parser abort as an XML error.
+    try Task.checkCancellation()
 
-    guard let rootNode = result.root else {
+    guard let rootNode = try result.get().root else {
       throw XMLError.unexpected(reason: "Unexpected parsing result. Root is nil.")
     }
 
@@ -77,6 +81,7 @@ public class XMLDecoder {
     )
     discovery.dateDecodingStrategy = dateDecodingStrategy
     _ = try? T(from: discovery)
+    try Task.checkCancellation()
 
     let decoder: _XMLDecoder = .init(
       node: node,
@@ -84,7 +89,9 @@ public class XMLDecoder {
       namespaceContainerKeys: discovery.namespaceContainerKeys
     )
     decoder.dateDecodingStrategy = dateDecodingStrategy
-    return try T(from: decoder)
+    let value = try T(from: decoder)
+    try Task.checkCancellation()
+    return value
   }
 }
 
