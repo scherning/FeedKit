@@ -86,6 +86,25 @@ struct XMLDecoderUnkeyedTests: XMLKitTestable {
     // Then
     #expect(expected == actual)
   }
+
+  @Test
+  func decodeUnkeyedBooleans() throws {
+    struct Flags: Decodable {
+      let value: [Bool]
+    }
+
+    // Given
+    let data = Data("<root><value>1</value><value>FaLsE</value></root>".utf8)
+    let decoder: XMLDecoder = .init()
+
+    // When
+    let flags = try decoder.decode(Flags.self, from: data)
+    let strings = try decoder.decode(Root.self, from: data)
+
+    // Then
+    #expect(flags.value == [true, false])
+    #expect(strings.value == ["1", "FaLsE"])
+  }
 }
 
 extension XMLDecoderUnkeyedTests {

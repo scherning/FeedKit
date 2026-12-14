@@ -182,7 +182,7 @@ class _XMLDecoder: Decoder {
   /// - Returns: A decoded value of the specified type.
   /// - Throws: An error if the text is nil or conversion fails.
   func decode<T: LosslessStringConvertible>(_ node: XMLNode, as type: T.Type) throws -> T {
-    guard let text = node.text, let value = T(text) else {
+    guard let text = node.text, let value = convert(text, to: type) else {
       throw DecodingError.valueNotFound(type, .init(
         codingPath: codingPath,
         debugDescription: "Expected text but found nil"
@@ -205,7 +205,7 @@ class _XMLDecoder: Decoder {
     guard
       let child = node.child(for: key.stringValue),
       let text = child.text,
-      let value = T(text)
+      let value = convert(text, to: type)
     else {
       throw DecodingError.dataCorrupted(.init(
         codingPath: codingPath,
@@ -213,5 +213,21 @@ class _XMLDecoder: Decoder {
       ))
     }
     return value
+  }
+
+  // MARK: Private
+
+  private func convert<T: LosslessStringConvertible>(_ text: String, to type: T.Type) -> T? {
+    guard type == Bool.self else {
+      return T(text)
+    }
+
+    switch text.lowercased() {
+    case "0",
+         "false": return false as? T
+    case "1",
+         "true": return true as? T
+    default: return nil
+    }
   }
 }

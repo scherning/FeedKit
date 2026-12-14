@@ -64,4 +64,39 @@ struct RSSTests: FeedKitTestable {
     #expect(actual.channel?.link == "https://example.com/")
     #expect(actual.channel?.atom?.links?.first?.attributes?.href == "https://example.com/rss")
   }
+
+  @Test
+  func guidIsPermaLinkAcceptsDigitsAndMixedCase() throws {
+    // Given
+    let string = """
+    <rss version="2.0">
+      <channel>
+        <item><guid isPermaLink="1">a</guid></item>
+        <item><guid isPermaLink="0">b</guid></item>
+        <item><guid isPermaLink="TRUE">c</guid></item>
+        <item><guid isPermaLink="False">d</guid></item>
+      </channel>
+    </rss>
+    """
+
+    // When
+    let feed = try RSSFeed(string: string)
+
+    // Then
+    let items = try #require(feed.channel?.items)
+    #expect(items.map { $0.guid?.attributes?.isPermaLink } == [true, false, true, false])
+  }
+
+  @Test
+  func guidRejectsInvalidIsPermaLink() {
+    let string = """
+    <rss version="2.0">
+      <channel><item><guid isPermaLink="yes">a</guid></item></channel>
+    </rss>
+    """
+
+    #expect(throws: DecodingError.self) {
+      try RSSFeed(string: string)
+    }
+  }
 }
