@@ -68,8 +68,9 @@ class XMLKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainerProtocol 
       return node.children?.isEmpty == true
     }
 
-    if let child = node.child(for: key.stringValue), child.text == nil, child.children?.isEmpty ?? true {
-      return true
+    if let child = node.child(for: key.stringValue), child.children?.isEmpty ?? true {
+      // XMLReader trims whitespace, so blank attributes have empty text.
+      return child.text == nil || (node.name == "@attributes" && child.text?.isEmpty == true)
     }
 
     // If the element has some content (either text or children), it's not 'nil'
@@ -88,6 +89,15 @@ class XMLKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainerProtocol 
     }
 
     return try decoder.decode(node, as: type, for: key)
+  }
+
+  func decodeIfPresent(_ type: String.Type, forKey key: Key) throws -> String? {
+    // An explicitly empty attribute is still a valid string.
+    if node.name == "@attributes" {
+      return node.child(for: key.stringValue)?.text
+    }
+    guard contains(key), try !decodeNil(forKey: key) else { return nil }
+    return try decode(type, forKey: key)
   }
 
   // MARK: - Int
