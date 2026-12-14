@@ -49,20 +49,6 @@ public class XMLDecoder {
 
   /// Decodes a top-level value of the given type from the given XML element.
   ///
-  /// Decoding runs twice. The first pass records which keys are namespace
-  /// containers, that is, keys whose type conforms to `XMLNamespaceCodable`.
-  /// Those types have no element of their own — they are represented only by the
-  /// namespace-prefixed elements of their members — so a key such as `dc` has to
-  /// be reported as present whenever the namespace is. The key alone cannot
-  /// reveal that: `<source:markdown>` carries the prefix `source`, yet it is not
-  /// the RSS `<source>` element. Knowing the namespace containers up front lets
-  /// the second pass, the one whose result is returned, accept a namespace
-  /// prefix only where it is genuinely meant as one. Neither pass performs any
-  /// side effect on the nodes, so running twice is safe.
-  ///
-  /// The discovery pass discards its result, so any error it raises is ignored;
-  /// the authoritative pass is the one that reports errors to the caller.
-  ///
   /// - parameter type: The type of the value to decode.
   /// - parameter node: The XML element to decode from.
   /// - returns: A value of the requested type.
@@ -70,19 +56,7 @@ public class XMLDecoder {
   ///   are corrupted, or if the given data is not valid XML.
   /// - throws: An error if any value throws an error during decoding.
   func decode<T: Decodable>(_: T.Type, from node: XMLNode) throws -> T {
-    let discovery: _XMLDecoder = .init(
-      node: node,
-      codingPath: [],
-      isDiscoveringNamespaceContainers: true
-    )
-    discovery.dateDecodingStrategy = dateDecodingStrategy
-    _ = try? T(from: discovery)
-
-    let decoder: _XMLDecoder = .init(
-      node: node,
-      codingPath: [],
-      namespaceContainerKeys: discovery.namespaceContainerKeys
-    )
+    let decoder: _XMLDecoder = .init(node: node)
     decoder.dateDecodingStrategy = dateDecodingStrategy
     return try T(from: decoder)
   }
@@ -96,22 +70,10 @@ class _XMLDecoder: Decoder {
   /// - Parameters:
   ///   - node: The root XML element to start decoding from.
   ///   - codingPath: The initial coding path, defaulting to an empty array.
-  ///   - namespaceContainerKeys: Key names already known to hold a namespace
-  ///     container, used by the authoritative of the two decoding passes.
-  ///   - isDiscoveringNamespaceContainers: Whether this decoder is the discovery
-  ///     pass, which reports a namespace as present for any key that addresses
-  ///     it so that namespace container keys can be observed.
-  init(
-    node: XMLNode,
-    codingPath: [CodingKey] = [],
-    namespaceContainerKeys: Set<String> = [],
-    isDiscoveringNamespaceContainers: Bool = false
-  ) {
+  init(node: XMLNode, codingPath: [CodingKey] = []) {
     stack = XMLStack()
     stack.push(node)
     self.codingPath = codingPath
-    self.namespaceContainerKeys = namespaceContainerKeys
-    self.isDiscoveringNamespaceContainers = isDiscoveringNamespaceContainers
     userInfo = [:]
   }
 
@@ -125,17 +87,6 @@ class _XMLDecoder: Decoder {
   var userInfo: [CodingUserInfoKey: Any]
   /// The strategy for decoding `Date` values from XML nodes.
   var dateDecodingStrategy: XMLDateDecodingStrategy = .deferredToDate
-  /// Key names already resolved as namespace container keys, meaning the type
-  /// decoded at that key conforms to `XMLNamespaceCodable`.
-  ///
-  /// Such a type has no element of its own and is represented only by the
-  /// namespace-prefixed elements of its members, so its key has to be reported
-  /// as present whenever the namespace is. Recording the keys here keeps that
-  /// toleration from leaking onto ordinary elements whose name merely shares the
-  /// namespace prefix, such as `<source:markdown>` and the RSS `<source>`.
-  var namespaceContainerKeys: Set<String> = []
-  /// Whether this decoder belongs to the discovery pass.
-  var isDiscoveringNamespaceContainers: Bool = false
 
   /// Returns a keyed decoding container for the current XML element.
   /// - Parameter type: The type of the coding key.
@@ -179,15 +130,6 @@ class _XMLDecoder: Decoder {
   func decode<T: Decodable>(node: XMLNode, as type: T.Type) throws -> T {
     switch T.self {
     case is Date.Type:
-      // The discovery pass records which keys are namespace containers and
-      // discards the value it decodes; see `XMLDecoder.decode(_:from:)`. A date
-      // is the most expensive value in the tree — the permissive formatter walks
-      // up to eight ICU patterns per value — so that pass does not decode one.
-      // Its traversal is otherwise identical, so it records the same keys.
-      if isDiscoveringNamespaceContainers {
-        return Date(timeIntervalSinceReferenceDate: 0) as! T
-      }
-
       return try decode(node: node, as: Date.self) as! T
 
     default:

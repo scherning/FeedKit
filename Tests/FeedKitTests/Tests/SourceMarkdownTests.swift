@@ -134,6 +134,55 @@ struct SourceMarkdownTests: FeedKitTestable {
     #expect(items.allSatisfy { $0.source == nil })
   }
 
+  @Test
+  func markdownPrefixPreservesOtherNamespaces() throws {
+    let xml = """
+    <rss version="2.0" xmlns:source="http://source.scripting.com/"
+         xmlns:content="http://purl.org/rss/1.0/modules/content/"
+         xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+      <channel>
+        <item>
+          <source:markdown>First</source:markdown>
+          <content:encoded>First notes</content:encoded>
+          <itunes:duration>60</itunes:duration>
+        </item>
+        <item>
+          <source:markdown>Second</source:markdown>
+          <source url="https://example.com/feed.xml">Publisher</source>
+          <content:encoded>Second notes</content:encoded>
+          <itunes:duration>90</itunes:duration>
+        </item>
+      </channel>
+    </rss>
+    """
+
+    let feed = try RSSFeed(string: xml)
+    let items = try #require(feed.channel?.items)
+    #expect(items.map(\.markdown) == ["First", "Second"])
+    #expect(items.map { $0.source?.text } == [nil, "Publisher"])
+    #expect(items.map { $0.content?.encoded } == ["First notes", "Second notes"])
+    #expect(items.map { $0.iTunes?.duration } == [60, 90])
+  }
+
+  @Test
+  func markdownPrefixDoesNotHideInvalidSeason() {
+    let xml = """
+    <rss version="2.0" xmlns:source="http://source.scripting.com/"
+         xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+      <channel>
+        <item>
+          <source:markdown>Notes</source:markdown>
+          <itunes:season>invalid</itunes:season>
+        </item>
+      </channel>
+    </rss>
+    """
+
+    #expect(throws: DecodingError.self) {
+      try RSSFeed(string: xml)
+    }
+  }
+
   // MARK: Private
 
   /// A `<source:markdown>` element with no plain `<source>` sibling.

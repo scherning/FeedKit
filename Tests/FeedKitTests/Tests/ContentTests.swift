@@ -38,4 +38,34 @@ struct ContentTests: FeedKitTestable {
     // Then
     #expect(expected == actual)
   }
+
+  @Test
+  func emptyElementDoesNotHideRSSContentNamespace() throws {
+    let feed = try RSSFeed(string: """
+    <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+      <channel>
+        <item><content/><content:encoded>Notes</content:encoded></item>
+        <item><content>Plain text</content></item>
+      </channel>
+    </rss>
+    """)
+
+    let items = try #require(feed.channel?.items)
+    try #require(items.count == 2)
+    #expect(items[0].content?.encoded == "Notes")
+    #expect(items[1].content == nil)
+  }
+
+  @Test
+  func atomContentRequiresAnElement() throws {
+    let feed = try AtomFeed(string: """
+    <feed xmlns="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+      <entry><content:encoded>RSS notes</content:encoded></entry>
+      <entry><content type="text">Atom notes</content></entry>
+    </feed>
+    """)
+
+    let entries = try #require(feed.entries)
+    #expect(entries.map { $0.content?.text } == [nil, "Atom notes"])
+  }
 }
