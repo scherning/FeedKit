@@ -54,7 +54,10 @@ class XMLUnkeyedDecodingContainer: UnkeyedDecodingContainer {
 
   /// The current XML node being decoded.
   var node: XMLNode {
-    nodes[currentIndex]
+    get throws {
+      try Task.checkCancellation()
+      return nodes[currentIndex]
+    }
   }
 
   /// The coding path of the current decoding process.
@@ -152,7 +155,7 @@ class XMLUnkeyedDecodingContainer: UnkeyedDecodingContainer {
     }
 
     // Get the current child element for decoding
-    let node = nodes[currentIndex]
+    let node = try self.node
     let value = try decoder.decode(node: node, as: type)
     // Advance the index for the next decode call
     currentIndex += 1

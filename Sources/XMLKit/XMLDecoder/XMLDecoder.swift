@@ -38,11 +38,15 @@ public class XMLDecoder {
   /// whitespace reported by the XML parser. By default all values are trimmed.
   public var attributesPreservingWhitespace: Set<String> = []
 
+  /// Decodes an XML document, throwing `CancellationError` if the task is cancelled.
   public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+    try Task.checkCancellation()
     let reader: XMLReader = .init(data: data, attributesPreservingWhitespace: attributesPreservingWhitespace)
-    let result = try reader.read().get()
+    let result = reader.read()
+    // Report cancellation before propagating a parser abort as an XML error.
+    try Task.checkCancellation()
 
-    guard let rootNode = result.root else {
+    guard let rootNode = try result.get().root else {
       throw XMLError.unexpected(reason: "Unexpected parsing result. Root is nil.")
     }
 
@@ -62,7 +66,9 @@ public class XMLDecoder {
   func decode<T: Decodable>(_: T.Type, from node: XMLNode) throws -> T {
     let decoder: _XMLDecoder = .init(node: node)
     decoder.dateDecodingStrategy = dateDecodingStrategy
-    return try T(from: decoder)
+    let value = try T(from: decoder)
+    try Task.checkCancellation()
+    return value
   }
 }
 
