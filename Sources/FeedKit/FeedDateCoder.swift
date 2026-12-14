@@ -322,12 +322,12 @@ enum FeedDateCoder {
 // MARK: - Containers
 
 extension KeyedDecodingContainer {
-  /// Decodes a date from the text bound to `key`.
-  ///
-  /// A key that is absent is `nil`. A key that is present but unreadable is an
-  /// error, which is what the decoder reported before this type existed: a feed
-  /// whose date cannot be understood is a feed with a defect its reader should
-  /// hear about, not one to read with a silent hole in it.
+  /// RSS publication and build dates are optional, even when their text is unreadable.
+  func decodeRSSDate(forKey key: Key) throws -> Date? {
+    FeedDateCoder.date(from: try decodeIfPresent(String.self, forKey: key))
+  }
+
+  /// Decodes a date, rejecting unreadable text.
   ///
   /// - Parameter key: The key holding the date.
   /// - Throws: `DecodingError.dataCorruptedError` when the text is not a date.

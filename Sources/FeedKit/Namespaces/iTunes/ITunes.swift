@@ -280,7 +280,13 @@ public struct ITunes {
   ///
   /// Note: The iTunes Store & Apple Podcasts does not show the season number
   /// until a feed contains at least two seasons.
-  public var season: Int?
+  public var season: Int? {
+    didSet { hasInvalidSeason = false }
+  }
+
+  /// The feed supplied season text that could not be read as an integer.
+  /// Assigning a new season clears this flag.
+  public private(set) var hasInvalidSeason = false
 
   /// Use the <itunes:episode> tag in conjunction with the <itunes:season> tag
   /// to indicate the order an episode should be presented within a season.
@@ -338,7 +344,7 @@ extension ITunes: Codable {
     duration = try container.decodeIfPresent(String.self, forKey: CodingKeys.duration)?.toDuration()
     explicit = try container.decodeIfPresent(String.self, forKey: CodingKeys.explicit)
     isClosedCaptioned = try container.decodeIfPresent(String.self, forKey: CodingKeys.isClosedCaptioned)
-    order = try container.decodeIfPresent(Int.self, forKey: CodingKeys.order)
+    order = try container.decodeITunesInteger(forKey: CodingKeys.order).value
     complete = try container.decodeIfPresent(String.self, forKey: CodingKeys.complete)
     newFeedURL = try container.decodeIfPresent(String.self, forKey: CodingKeys.newFeedURL)
     owner = try container.decodeIfPresent(iTunesOwner.self, forKey: CodingKeys.owner)
@@ -348,7 +354,7 @@ extension ITunes: Codable {
     keywords = try container.decodeIfPresent(String.self, forKey: CodingKeys.keywords)
     type = try container.decodeIfPresent(String.self, forKey: CodingKeys.type)
     episodeType = try container.decodeIfPresent(String.self, forKey: CodingKeys.episodeType)
-    season = try container.decodeIfPresent(Int.self, forKey: CodingKeys.season)
+    (season, hasInvalidSeason) = try container.decodeITunesInteger(forKey: CodingKeys.season)
     episode = try container.decodeIfPresent(String.self, forKey: CodingKeys.episode)
   }
 
@@ -374,5 +380,20 @@ extension ITunes: Codable {
     try container.encodeIfPresent(episodeType, forKey: CodingKeys.episodeType)
     try container.encodeIfPresent(season, forKey: CodingKeys.season)
     try container.encodeIfPresent(episode, forKey: CodingKeys.episode)
+  }
+}
+
+private extension KeyedDecodingContainer {
+  func decodeITunesInteger(forKey key: Key) throws -> (value: Int?, invalid: Bool) {
+    do {
+      guard let text = try decodeIfPresent(String.self, forKey: key) else {
+        return (nil, false)
+      }
+      let value = Int(text)
+      return (value, value == nil)
+    } catch DecodingError.typeMismatch {
+      // Other encoders, such as JSONEncoder, store these fields as numbers.
+      return (try decode(Int.self, forKey: key), false)
+    }
   }
 }

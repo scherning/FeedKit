@@ -22,6 +22,7 @@
 // SOFTWARE.
 
 @testable import FeedKit
+import Foundation
 import Testing
 
 @Suite("iTunes")
@@ -36,5 +37,48 @@ struct iTunesTests: FeedKitTestable {
     let actual = try RSSFeed(data: data)
 
     #expect(expected == actual)
+  }
+
+  @Test(arguments: ["invalid", "1.5", "999999999999999999999999999999"])
+  func invalidSeasonAndOrderAreNil(_ text: String) throws {
+    // Given
+    let xml = """
+    <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+      <channel>
+        <item>
+          <itunes:season>\(text)</itunes:season>
+          <itunes:order>\(text)</itunes:order>
+          <itunes:episode>3</itunes:episode>
+        </item>
+        <item><itunes:season>2</itunes:season><itunes:order>4</itunes:order></item>
+        <item><itunes:episode>5</itunes:episode></item>
+      </channel>
+    </rss>
+    """
+
+    // When
+    let feed = try RSSFeed(string: xml)
+
+    // Then
+    let items = try #require(feed.channel?.items)
+    try #require(items.count == 3)
+    var first = try #require(items[0].iTunes)
+    #expect(first.season == nil)
+    #expect(first.hasInvalidSeason)
+    #expect(first.order == nil)
+    #expect(first.episode == "3")
+    #expect(items[1].iTunes == ITunes(order: 4, season: 2))
+    #expect(items[2].iTunes == ITunes(episode: "5"))
+
+    first.season = 1
+    #expect(!first.hasInvalidSeason)
+  }
+
+  @Test
+  func numericSeasonAndOrderRoundTrip() throws {
+    let expected = ITunes(order: 1, season: 2)
+    let data = try JSONEncoder().encode(expected)
+    let actual = try JSONDecoder().decode(ITunes.self, from: data)
+    #expect(actual == expected)
   }
 }

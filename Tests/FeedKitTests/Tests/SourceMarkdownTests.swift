@@ -165,7 +165,7 @@ struct SourceMarkdownTests: FeedKitTestable {
   }
 
   @Test
-  func markdownPrefixDoesNotHideInvalidSeason() {
+  func markdownPrefixDoesNotHideInvalidSeason() throws {
     let xml = """
     <rss version="2.0" xmlns:source="http://source.scripting.com/"
          xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
@@ -178,9 +178,10 @@ struct SourceMarkdownTests: FeedKitTestable {
     </rss>
     """
 
-    #expect(throws: DecodingError.self) {
-      try RSSFeed(string: xml)
-    }
+    let item = try #require(RSSFeed(string: xml).channel?.items?.first)
+    #expect(item.markdown == "Notes")
+    #expect(item.iTunes?.season == nil)
+    #expect(item.iTunes?.hasInvalidSeason == true)
   }
 
   // MARK: Private
