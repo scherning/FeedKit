@@ -30,8 +30,11 @@ class XMLReader: NSObject {
   // MARK: Lifecycle
 
   /// Initializes the wrapper with XML data.
-  /// - Parameter data: The XML data to parse.
-  init(data: Data) {
+  /// - Parameters:
+  ///   - data: The XML data to parse.
+  ///   - attributesPreservingWhitespace: Names of attributes to leave untrimmed.
+  init(data: Data, attributesPreservingWhitespace: Set<String> = []) {
+    self.attributesPreservingWhitespace = attributesPreservingWhitespace
     parser = XMLParser(data: data)
     stack = XMLStack()
     super.init()
@@ -89,16 +92,11 @@ class XMLReader: NSObject {
 
   // MARK: Private
 
-  /// Trims whitespace and newlines from an attribute value.
-  ///
-  /// `XMLParser` does not sanitize attribute values, and real-world feeds may
-  /// pad them with whitespace, e.g. `length="169600320 "`. Element text is
-  /// trimmed when its element ends; attributes are sanitized here so that a
-  /// typed attribute decodes regardless of its surrounding whitespace.
-  /// - Parameter attributeValue: The raw attribute value reported by the parser.
-  /// - Returns: The attribute value without surrounding whitespace.
-  private static func sanitize(attributeValue: String) -> String {
-    attributeValue.trimmingCharacters(in: .whitespacesAndNewlines)
+  private let attributesPreservingWhitespace: Set<String>
+
+  /// Trim by default so typed attributes such as `length="169600320 "` decode.
+  private func sanitize(attribute name: String, value: String) -> String {
+    attributesPreservingWhitespace.contains(name) ? value : value.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 }
 
@@ -133,7 +131,7 @@ extension XMLReader: XMLParserDelegate {
             children: attributeDict.map {
               .init(
                 name: $0,
-                text: Self.sanitize(attributeValue: $1)
+                text: sanitize(attribute: $0, value: $1)
               )
             }
           )
@@ -167,7 +165,7 @@ extension XMLReader: XMLParserDelegate {
               children: attributeDict.map {
                 .init(
                   name: $0,
-                  text: Self.sanitize(attributeValue: $1)
+                  text: sanitize(attribute: $0, value: $1)
                 )
               }
             )

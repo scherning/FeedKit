@@ -85,6 +85,38 @@ struct EnclosureTests: FeedKitTestable {
     #expect(attributes.child(for: "url")?.text == "https://traffic.libsyn.com/djsteveboy/natural_selections.mp3")
   }
 
+  @Test
+  func preservesSelectedAttributesWithoutChangingOtherValues() throws {
+    let xml = """
+    <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+      <channel>
+        <itunes:image href=" https://example.com/art.jpg " />
+        <item>
+          <title> Episode </title>
+          <enclosure url=" https://example.com/a%20b.mp3 " length=" 123 " type=" audio/mpeg " />
+        </item>
+        <item><enclosure url="https://example.com/a%20b.mp3" /></item>
+      </channel>
+    </rss>
+    """
+    let data: Data = .init(xml.utf8)
+    let feed = try Feed(data: data, preservingWhitespaceInAttributes: ["url", "href"])
+    let channel = try #require(feed.rss?.channel)
+    let items = try #require(channel.items)
+
+    #expect(channel.iTunes?.image?.attributes?.href == " https://example.com/art.jpg ")
+    #expect(items.map { $0.enclosure?.attributes?.url } == [
+      " https://example.com/a%20b.mp3 ", "https://example.com/a%20b.mp3"
+    ])
+    #expect(items.first?.enclosure?.attributes?.length == 123)
+    #expect(items.first?.enclosure?.attributes?.type == "audio/mpeg")
+    #expect(items.first?.title == "Episode")
+
+    let trimmed = try Feed(data: data)
+    #expect(trimmed.rss?.channel?.iTunes?.image?.attributes?.href == "https://example.com/art.jpg")
+    #expect(trimmed.rss?.channel?.items?.first?.enclosure?.attributes?.url == "https://example.com/a%20b.mp3")
+  }
+
   // MARK: Private
 
   /// An `<enclosure>` whose `length` attribute has a trailing space, as seen in

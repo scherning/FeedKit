@@ -34,8 +34,12 @@ public class XMLDecoder {
   /// The strategy for decoding `Date` values from XML nodes.
   public var dateDecodingStrategy: XMLDateDecodingStrategy = .deferredToDate
 
+  /// Case-sensitive attribute names whose values retain the surrounding
+  /// whitespace reported by the XML parser. By default all values are trimmed.
+  public var attributesPreservingWhitespace: Set<String> = []
+
   public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
-    let reader: XMLReader = .init(data: data)
+    let reader: XMLReader = .init(data: data, attributesPreservingWhitespace: attributesPreservingWhitespace)
     let result = try reader.read().get()
 
     guard let rootNode = result.root else {

@@ -143,6 +143,16 @@ init(data: Data) throws
 
 </details>
 
+### Preserving XML attribute whitespace
+
+FeedKit trims XML attributes by default. To keep surrounding whitespace in URLs, pass their attribute names.
+
+```swift
+let feed = try Feed(data: data, preservingWhitespaceInAttributes: ["url", "href"])
+```
+
+Names are case-sensitive. Other attributes, such as `length="123 "`, are still trimmed.
+
 ## Feed Generator
 
 ### XML

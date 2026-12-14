@@ -81,6 +81,27 @@ struct FeedTests: FeedKitTestable {
   }
 
   @Test
+  func atomAttributeNamesAreCaseSensitive() throws {
+    let data: Data = .init("""
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <link href=" https://example.com/ " rel=" alternate " />
+    </feed>
+    """.utf8)
+    let feed = try Feed(data: data, preservingWhitespaceInAttributes: ["href", "REL"])
+    let link = try #require(feed.atom?.links?.first?.attributes)
+    #expect(link.href == " https://example.com/ ")
+    #expect(link.rel == "alternate")
+  }
+
+  @Test
+  func xmlAttributeSelectionDoesNotAffectJSON() throws {
+    let data = data(resource: "feed", withExtension: "json")
+    let feed = try Feed(data: data, preservingWhitespaceInAttributes: ["url"])
+    let expected = try Feed(data: data)
+    #expect(feed == expected)
+  }
+
+  @Test
   func atomFeedWithLongProlog() throws {
     // Given
     // See https://github.com/nmdias/FeedKit/issues/226.

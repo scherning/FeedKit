@@ -97,19 +97,25 @@ extension Feed: FeedInitializable {
   /// - Throws: `FeedError.unknownFeedFormat` if the feed type cannot be determined or
   ///           if parsing fails.
   public init(data: Data) throws {
+    try self.init(data: data, preservingWhitespaceInAttributes: [])
+  }
+
+  /// Keeps the whitespace reported by the XML parser for the named attributes.
+  /// Names are case-sensitive and include any prefix. JSON feeds ignore this option.
+  public init(data: Data, preservingWhitespaceInAttributes names: Set<String>) throws {
     let feedType = try FeedType(data: data)
 
     switch feedType {
     case .atom:
-      let feed = try AtomFeed(data: data)
+      let feed = try AtomFeed.decodeXML(data: data, preservingWhitespaceInAttributes: names)
       self = .atom(feed)
 
     case .rss:
-      let feed = try RSSFeed(data: data)
+      let feed = try RSSFeed.decodeXML(data: data, preservingWhitespaceInAttributes: names)
       self = .rss(feed)
 
     case .rdf:
-      let feed = try RDFFeed(data: data)
+      let feed = try RDFFeed.decodeXML(data: data, preservingWhitespaceInAttributes: names)
       self = .rdf(feed)
 
     case .json:

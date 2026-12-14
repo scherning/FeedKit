@@ -137,18 +137,16 @@ public extension FeedInitializable {
   /// - Parameter data: The feed content as raw data.
   /// - Throws: An error if parsing or decoding fails.
   init(data: Data) throws {
-    self = try Self.decode(data: data)
+    self = try Self.decodeXML(data: data)
   }
 }
 
-// MARK: - Private
+// MARK: - XML decoding
 
 extension FeedInitializable {
-  /// Helper method for decoding data into a model.
-  /// - Parameter data: The raw feed data.
-  /// - Returns: A parsed feed model conforming to `FeedInitializable`.
-  private static func decode(data: Data) throws -> Self {
+  static func decodeXML(data: Data, preservingWhitespaceInAttributes names: Set<String> = []) throws -> Self {
     let decoder: XMLDecoder = .init()
+    decoder.attributesPreservingWhitespace = names
     return try decoder.decode(Self.self, from: data)
   }
 }
